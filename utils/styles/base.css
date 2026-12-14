@@ -157,6 +157,11 @@ html.mdv-page .mdv-btn svg {
   height: 16px;
 }
 
+/* hidden 属性需要高于 .mdv-btn 的 display，否则纯文本页的切换按钮会一直显示 */
+html.mdv-page .mdv-btn[hidden] {
+  display: none;
+}
+
 html.mdv-page .mdv-btn.is-spinning svg {
   animation: mdv-spin 1s linear infinite;
 }
@@ -284,6 +289,28 @@ html.mdv-page .mdv-source {
 
 html.mdv-page .mdv-source[hidden],
 html.mdv-page .mdv-content[hidden] {
+  display: none;
+}
+
+/* ---- 纯文本正文（.txt/.log 等：保留原始换行与缩进，不做 Markdown 排版） ---- */
+
+html.mdv-page .mdv-text {
+  margin: 0;
+  color: var(--mdv-fg);
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono',
+    monospace;
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 4;
+}
+
+/* 纯文本视图没有大纲与源码切换的意义，隐藏对应入口，避免出现「本文档没有标题」的噪音 */
+html.mdv-page .mdv-app[data-textmode='plain'] .mdv-sidebar,
+html.mdv-page .mdv-app[data-textmode='plain'] .mdv-backdrop,
+html.mdv-page .mdv-app[data-textmode='plain'] .mdv-btn[data-action='side'],
+html.mdv-page .mdv-app[data-textmode='plain'] .mdv-btn[data-action='view'] {
   display: none;
 }
 

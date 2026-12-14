@@ -1,0 +1,14 @@
+workspace：/opt/build/temp/648833
+source path：git@example.com:_fe/miniapp-host.git
+[14:36:55] + dirname /opt/build/temp/648833/build.sh
+[14:36:55] + source /opt/build/temp/648833/build.sh
+[14:36:55] + checkParam
+[14:36:55] + export PATH=/opt/build/temp/648833/bin:/usr/local/bin:/usr/bin
+[14:36:56] + n 16.20.2
+[14:36:56] + yarn config set strict-ssl false -g
+[14:36:57] + npm install -g @example/cli --registry=http://registry.example.com/
+[14:37:07] npm WARN EBADENGINE Unsupported engine {
+[14:37:07] npm WARN EBADENGINE   package: 'node-releases@2.0.69',
+[14:37:07] npm WARN EBADENGINE   required: { node: '>=18' },
+[14:37:07] npm WARN EBADENGINE }
+[14:38:02] build success in 272s

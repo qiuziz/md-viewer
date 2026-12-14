@@ -11,6 +11,8 @@ export interface MdvSettings {
   sidebarOpen: boolean;
   /** 实时刷新（文档变更自动重渲染） */
   liveRefresh: boolean;
+  /** 纯文本文件（.txt/.log 等）是否按 Markdown 渲染（默认关闭，按原文保留换行） */
+  plainTextMarkdown: boolean;
 }
 
 export const DEFAULT_SETTINGS: MdvSettings = {
@@ -18,6 +20,7 @@ export const DEFAULT_SETTINGS: MdvSettings = {
   centered: true,
   sidebarOpen: true,
   liveRefresh: false,
+  plainTextMarkdown: false,
 };
 
 const STORAGE_KEY = 'mdvSettings';
@@ -35,6 +38,10 @@ export function normalizeSettings(value: unknown): MdvSettings {
       typeof partial.sidebarOpen === 'boolean' ? partial.sidebarOpen : DEFAULT_SETTINGS.sidebarOpen,
     liveRefresh:
       typeof partial.liveRefresh === 'boolean' ? partial.liveRefresh : DEFAULT_SETTINGS.liveRefresh,
+    plainTextMarkdown:
+      typeof partial.plainTextMarkdown === 'boolean'
+        ? partial.plainTextMarkdown
+        : DEFAULT_SETTINGS.plainTextMarkdown,
   };
 }
 

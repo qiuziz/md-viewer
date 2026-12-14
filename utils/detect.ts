@@ -1,4 +1,4 @@
-import { MARKDOWN_EXTENSIONS } from './matches';
+import { MARKDOWN_EXTENSIONS, isPlainTextUrl } from './matches';
 
 const SUPPORTED_PROTOCOLS = new Set(['file:', 'http:', 'https:']);
 
@@ -7,6 +7,8 @@ export interface DetectedSource {
   source: string;
   /** 浏览器渲染纯文本用的原生 <pre>，预览挂载后复用它作为「源码视图」。 */
   rawPre: HTMLPreElement;
+  /** 是否为纯文本文件（.txt/.log 等）：默认不做 Markdown 解析，原样保留换行。 */
+  plainText: boolean;
 }
 
 export function hasSupportedProtocol(): boolean {
@@ -57,7 +59,7 @@ export function detectMarkdownSource(): DetectedSource | null {
   if (!rawPre) {
     return null;
   }
-  return { source: rawPre.textContent ?? '', rawPre };
+  return { source: rawPre.textContent ?? '', rawPre, plainText: isPlainTextUrl(location.href) };
 }
 
 /**

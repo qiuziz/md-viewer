@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import type { DetectedSource } from './detect';
 import { createLightbox } from './lightbox';
 import { createLiveRefresh } from './live';
-import { renderMarkdown } from './markdown';
+import { renderMarkdown, renderPlainText } from './markdown';
 import { hasMermaidBlocks, renderMermaidBlocks } from './mermaid';
 import { MSG, type CommandMessage, type MdvCommand } from './messages';
 import { createOutline } from './outline';
@@ -39,6 +39,7 @@ const ICONS = {
   themeDark:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
   code: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg>',
+  text: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   preview:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
 } as const;
@@ -100,6 +101,7 @@ function isNarrowViewport(): boolean {
 export function mountPreview(detected: DetectedSource, initial: MdvSettings): PreviewApp {
   let settings: MdvSettings = { ...initial };
   let source = detected.source;
+  const plainTextFile = detected.plainText;
   let view: 'preview' | 'source' = 'preview';
   let resolvedTheme: ResolvedTheme = resolveTheme(initial.theme);
 
@@ -134,12 +136,16 @@ export function mountPreview(detected: DetectedSource, initial: MdvSettings): Pr
   const themeToggle = makeButton('theme', '主题 (Alt+Shift+T)');
   const viewToggle = makeButton('view', '查看源码');
   viewToggle.innerHTML = ICONS.code;
+  // 仅纯文本文件（.txt/.log 等）显示：在「按原文显示」与「按 Markdown 渲染」之间切换
+  const textToggle = makeButton('text', '按 Markdown 渲染');
+  textToggle.innerHTML = ICONS.text;
+  textToggle.hidden = !plainTextFile;
 
   const fileName = element('span', 'mdv-file-name', fileNameFromUrl(location.href));
   fileName.title = safeDecodeUrl(location.href);
 
   toolbarLeft.append(sidebarToggle, fileName);
-  toolbarRight.append(centeredToggle, refreshToggle, themeToggle, viewToggle);
+  toolbarRight.append(centeredToggle, refreshToggle, themeToggle, textToggle, viewToggle);
   toolbar.append(toolbarLeft, toolbarRight);
 
   const sidebar = element('aside', 'mdv-sidebar');
@@ -150,8 +156,7 @@ export function mountPreview(detected: DetectedSource, initial: MdvSettings): Pr
 
   const backdrop = element('div', 'mdv-backdrop');
   const main = element('main', 'mdv-main');
-  const content = element('article', 'mdv-content mdv-markdown-body');
-  content.innerHTML = sanitizeHtml(renderMarkdown(source));
+  const content = element('article', 'mdv-content');
 
   // 复用浏览器原生 <pre> 作为「原始内容预览」，不再复制一份文本
   const sourceView = detected.rawPre;
@@ -203,9 +208,38 @@ export function mountPreview(detected: DetectedSource, initial: MdvSettings): Pr
     }
   }
 
+  /** 当前是否按纯文本原样显示（.txt/.log 等文件且未开启 Markdown 渲染）。 */
+  function isPlainTextView(): boolean {
+    return plainTextFile && !settings.plainTextMarkdown;
+  }
+
+  /**
+   * 渲染正文。
+   * - Markdown 文件：走完整渲染管线（CommonMark 语义，段内单换行折叠）
+   * - 纯文本文件：默认原样输出（保留换行与缩进）；切到 Markdown 时仍保留单换行
+   */
+  function renderBody(): void {
+    const plainView = isPlainTextView();
+    content.classList.toggle('mdv-markdown-body', !plainView);
+    content.innerHTML = plainView
+      ? sanitizeHtml(renderPlainText(source))
+      : sanitizeHtml(renderMarkdown(source, plainTextFile ? 'plainText' : 'markdown'));
+    decorateContent(content);
+  }
+
   function syncUi(): void {
     root.dataset['sidebar'] = settings.sidebarOpen ? 'open' : 'closed';
     sidebarToggle.setAttribute('aria-pressed', String(settings.sidebarOpen));
+
+    root.dataset['textmode'] = isPlainTextView() ? 'plain' : 'markdown';
+    if (plainTextFile) {
+      const markdownOn = settings.plainTextMarkdown;
+      textToggle.setAttribute('aria-pressed', String(markdownOn));
+      textToggle.title = markdownOn
+        ? '当前按 Markdown 渲染，点击改为按原文显示'
+        : '当前按原文显示，点击改为 Markdown 渲染';
+      textToggle.setAttribute('aria-label', textToggle.title);
+    }
 
     root.dataset['width'] = settings.centered ? 'centered' : 'full';
     centeredToggle.setAttribute('aria-pressed', String(settings.centered));
@@ -232,6 +266,14 @@ export function mountPreview(detected: DetectedSource, initial: MdvSettings): Pr
       // 图表配色跟随主题，仅重渲染 mermaid，避免整页重排
       void renderMermaidBlocks(content, resolvedTheme, { force: true });
     }
+    if (previous.plainTextMarkdown !== settings.plainTextMarkdown) {
+      renderBody();
+      setView('preview');
+      outline.rebuild();
+      if (hasMermaidBlocks(content)) {
+        void renderMermaidBlocks(content, resolvedTheme);
+      }
+    }
     if (persist) {
       void saveSettings(patch);
     }
@@ -254,11 +296,12 @@ export function mountPreview(detected: DetectedSource, initial: MdvSettings): Pr
     const documentElement = document.documentElement;
     const ratio =
       documentElement.scrollHeight > 0 ? window.scrollY / documentElement.scrollHeight : 0;
-    content.innerHTML = sanitizeHtml(renderMarkdown(source));
-    decorateContent(content);
+    renderBody();
     sourceView.textContent = source;
     outline.rebuild();
-    void renderMermaidBlocks(content, resolvedTheme);
+    if (hasMermaidBlocks(content)) {
+      void renderMermaidBlocks(content, resolvedTheme);
+    }
     window.requestAnimationFrame(() => {
       window.scrollTo(0, Math.round(ratio * documentElement.scrollHeight));
     });
@@ -315,6 +358,9 @@ export function mountPreview(detected: DetectedSource, initial: MdvSettings): Pr
       case 'theme':
         handleCommand('toggleTheme');
         break;
+      case 'text':
+        applySettings({ plainTextMarkdown: !settings.plainTextMarkdown }, true);
+        break;
       case 'view':
         setView(view === 'preview' ? 'source' : 'preview');
         break;
@@ -368,7 +414,7 @@ export function mountPreview(detected: DetectedSource, initial: MdvSettings): Pr
 
   /* ---- 初始化 ---- */
   syncUi();
-  decorateContent(content);
+  renderBody();
   outline.rebuild();
   live.setEnabled(settings.liveRefresh);
   setView('preview');

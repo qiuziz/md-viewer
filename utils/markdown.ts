@@ -50,6 +50,16 @@ const ALERT_NAMES = [
 
 const FRONTMATTER_RE = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 
+/**
+ * 渲染模式：
+ * - `markdown`：标准 CommonMark 语义（段落内的单换行折叠为空格）
+ * - `plainText`：保留单换行（渲染为 <br>），用于纯文本文件切换成 Markdown 视图
+ */
+export type RenderMode = 'markdown' | 'plainText';
+
+/** `markdown-it` 的默认导出是构造函数，实例类型需从构造函数推导。 */
+type MarkdownItInstance = InstanceType<typeof MarkdownIt>;
+
 export function stripFrontmatter(source: string): string {
   return source.replace(FRONTMATTER_RE, '');
 }
@@ -81,47 +91,12 @@ function highlightCode(code: string, language: string): string {
   return '';
 }
 
-const md = new MarkdownIt({
-  html: true,
-  linkify: true,
-  highlight: highlightCode,
-});
-
-md.use(emoji)
-  .use(sup)
-  .use(sub)
-  .use(ins)
-  .use(mark)
-  .use(abbr)
-  .use(footnote)
-  .use(deflist)
-  .use(taskLists)
-  .use(anchor, {
-    slugify: slugifyHeading,
-    permalink: anchor.permalink.linkInsideHeader({
-      symbol: '#',
-      placement: 'before',
-      ariaHidden: true,
-      class: 'mdv-anchor',
-    }),
-  })
-  .use(toc, {
-    slugify: slugifyHeading,
-    listType: 'ul',
-    containerClass: 'mdv-toc',
-    level: 1,
-  })
-  .use(alert, { deep: true, alertNames: ALERT_NAMES })
-  .use(katex, { throwOnError: false, delimiters: 'dollars', mathFence: true });
-
-for (const type of ADMONITION_TYPES) {
-  md.use(container, type, {
-    validate: (params: string) => params.trim().split(/\s+/)[0] === type,
-    render: (tokens: Token[], idx: number) => renderAdmonition(tokens, idx, type),
-  });
-}
-
-function renderAdmonition(tokens: Token[], idx: number, type: string): string {
+function renderAdmonition(
+  md: MarkdownItInstance,
+  tokens: Token[],
+  idx: number,
+  type: string,
+): string {
   const token = tokens[idx];
   if (!token) {
     return '';
@@ -136,23 +111,90 @@ function renderAdmonition(tokens: Token[], idx: number, type: string): string {
   return `<blockquote class="mdv-admonition mdv-admonition-${type}">\n${titleHtml}`;
 }
 
-const defaultFence: RendererRule =
-  md.renderer.rules.fence ??
-  ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+function createRenderer(options: { hardBreaks: boolean }): MarkdownItInstance {
+  const md = new MarkdownIt({
+    html: true,
+    linkify: true,
+    highlight: highlightCode,
+    // CommonMark 默认把段内单换行折叠成空格；纯文本文件的换行是内容结构，需要保留
+    breaks: options.hardBreaks,
+  });
 
-md.renderer.rules.fence = (tokens, idx, options, env, self) => {
-  const token = tokens[idx];
-  if (token) {
-    const language = token.info.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
-    if (MERMAID_FENCE_LANGUAGES.has(language)) {
-      const encoded = encodeURIComponent(token.content);
-      return `<div class="mdv-mermaid" data-src="${md.utils.escapeHtml(encoded)}"></div>\n`;
-    }
+  md.use(emoji)
+    .use(sup)
+    .use(sub)
+    .use(ins)
+    .use(mark)
+    .use(abbr)
+    .use(footnote)
+    .use(deflist)
+    .use(taskLists)
+    .use(anchor, {
+      slugify: slugifyHeading,
+      permalink: anchor.permalink.linkInsideHeader({
+        symbol: '#',
+        placement: 'before',
+        ariaHidden: true,
+        class: 'mdv-anchor',
+      }),
+    })
+    .use(toc, {
+      slugify: slugifyHeading,
+      listType: 'ul',
+      containerClass: 'mdv-toc',
+      level: 1,
+    })
+    .use(alert, { deep: true, alertNames: ALERT_NAMES })
+    .use(katex, { throwOnError: false, delimiters: 'dollars', mathFence: true });
+
+  for (const type of ADMONITION_TYPES) {
+    md.use(container, type, {
+      validate: (params: string) => params.trim().split(/\s+/)[0] === type,
+      render: (tokens: Token[], idx: number) => renderAdmonition(md, tokens, idx, type),
+    });
   }
-  return defaultFence(tokens, idx, options, env, self);
-};
+
+  const defaultFence: RendererRule =
+    md.renderer.rules.fence ??
+    ((tokens, idx, renderOptions, _env, self) => self.renderToken(tokens, idx, renderOptions));
+
+  md.renderer.rules.fence = (tokens, idx, renderOptions, env, self) => {
+    const token = tokens[idx];
+    if (token) {
+      const language = token.info.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+      if (MERMAID_FENCE_LANGUAGES.has(language)) {
+        const encoded = encodeURIComponent(token.content);
+        return `<div class="mdv-mermaid" data-src="${md.utils.escapeHtml(encoded)}"></div>\n`;
+      }
+    }
+    return defaultFence(tokens, idx, renderOptions, env, self);
+  };
+
+  return md;
+}
+
+const standardRenderer = createRenderer({ hardBreaks: false });
+const plainTextRenderer = createRenderer({ hardBreaks: true });
 
 /** 渲染 Markdown 为 HTML（未净化，落 DOM 前必须经 utils/sanitize.ts 处理）。 */
-export function renderMarkdown(source: string): string {
-  return md.render(stripFrontmatter(source));
+export function renderMarkdown(source: string, mode: RenderMode = 'markdown'): string {
+  const renderer = mode === 'plainText' ? plainTextRenderer : standardRenderer;
+  return renderer.render(stripFrontmatter(source));
+}
+
+/** 纯文本走 HTML 转义，保持与 Markdown 相同的安全边界。 */
+function escapeHtmlText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * 纯文本文件的默认视图：不做 Markdown 解析，原样保留缩进与换行。
+ * 前置一个换行是为了绕过 HTML 对 `<pre>` 首个换行的忽略规则，避免丢掉文件首行。
+ */
+export function renderPlainText(source: string): string {
+  return `<pre class="mdv-text">\n${escapeHtmlText(source.replace(/\r\n?/g, '\n'))}</pre>\n`;
 }

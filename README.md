@@ -4,7 +4,8 @@
 
 ## 功能
 
-- **文档格式**：支持 `file://`、`http://`、`https://` 协议，以及 `.md`、`.markdown`、`.mdown`、`.mkdn`、`.mkd`、`.mdwn`、`.mdtxt`、`.mdtext`、`.mdx`、`.txt` 扩展名（含 `?query` 与响应类型为 `text/markdown` 的地址）
+- **文档格式**：支持 `file://`、`http://`、`https://` 协议，以及 `.md`、`.markdown`、`.mdown`、`.mkdn`、`.mkd`、`.mdwn`、`.mdtxt`、`.mdtext`、`.mdx` 扩展名（含 `?query` 与响应类型为 `text/markdown` 的地址）
+- **纯文本文件**：`.txt`、`.text`、`.log`（构建日志、导出文本等）默认**按原文显示**，保留换行与缩进，不做 Markdown 解析；工具栏可一键切到 Markdown 渲染（此时单换行仍保留为换行）
 - **语法插件**：表情符号、上标/下标、复选框、数学公式（KaTeX）、流程图/甘特图（mermaid）、目录（`[[toc]]`）、插入、标记、缩写、脚注、定义列表、提醒（`> [!NOTE]` 与 `::: note` 容器）
 - **文档大纲**：侧边栏目录（scrollspy 高亮、点击跳转、可折叠、窄屏浮层）、原始内容预览（保留浏览器原生纯文本视图）、图像媒体预览（点击图片放大，被链接包裹的图片不拦截）
 - **实时刷新**：文档变更后自动重渲染（保滚动位置）；正文居中/全宽可切换
@@ -50,7 +51,8 @@ npm run build
 ## 使用
 
 - 本地文件：在浏览器中直接打开任意 `.md` 文件，例如 `file:///Users/you/notes/readme.md`
-- 在线文件：访问以 `.md` / `.txt` 等结尾，或响应内容类型为 `text/markdown` 的地址（例如 raw 链接）
+- 在线文件：访问以 `.md` 等结尾，或响应内容类型为 `text/markdown` 的地址（例如 raw 链接）
+- 纯文本文件：`.txt` / `.text` / `.log` 打开后按原文渲染（换行、缩进、超长行换行显示）；顶部工具栏最右侧的「行」按钮可切换成 Markdown 渲染，选择会被记住
 - 顶部工具栏：目录、居中、实时刷新、主题、源码/预览；文件名悬停可见完整路径
 - 侧边栏目录：点击跳转并高亮当前标题；窄屏下为浮层，Esc 或点击遮罩关闭
 - 图片：点击正文图片放大预览，点击遮罩或 Esc 关闭
@@ -76,8 +78,9 @@ entrypoints/
   mermaid.ts            # mermaid 渲染脚本（按需注入，约 5MB，不进普通页面）
   background.ts         # Service Worker：快捷键转发、按需注入、读取文档
 utils/
-  detect.ts             # 页面检测（协议/扩展名/内容类型 + 原生 <pre> 判定）
-  markdown.ts           # markdown-it 渲染管线（全部语法插件，纯函数）
+  detect.ts             # 页面检测（协议/扩展名/内容类型 + 原生 <pre> 判定 + 纯文本标记）
+  matches.ts            # 接管扩展名清单与 content_scripts 匹配模式（含纯文本扩展名）
+  markdown.ts           # markdown-it 渲染管线（全部语法插件，纯函数；含纯文本原样输出）
   sanitize.ts           # DOMPurify 净化（正文 html+MathML、mermaid svg）
   ui.ts                 # 工具栏 / 侧边栏 / 源码视图 / 灯箱 / 提示
   outline.ts            # 目录树与 scrollspy

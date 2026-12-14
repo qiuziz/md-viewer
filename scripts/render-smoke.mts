@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { renderMarkdown } from '../utils/markdown.ts';
+import { renderMarkdown, renderPlainText } from '../utils/markdown.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const samplePath = resolve(here, '../samples/demo.md');
@@ -77,6 +77,36 @@ checks.push({
   name: `[[toc]] 链接与标题 id 一致（${tocHrefs.length} 条）`,
   ok: tocHrefs.length > 0 && missingIds.length === 0,
   detail: missingIds.length > 0 ? `缺失 id: ${missingIds.join(', ')}` : undefined,
+});
+
+// 纯文本文件（.txt/.log）：整体输出必须原样保留换行，不能被 CommonMark 折叠成一段
+const logSource = readFileSync(resolve(here, '../samples/build-log.txt'), 'utf8');
+const logLines = logSource.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+const plainHtml = renderPlainText(logSource);
+checks.push({
+  name: '纯文本默认视图：<pre class="mdv-text"> 包裹',
+  ok: plainHtml.startsWith('<pre class="mdv-text">') && plainHtml.trimEnd().endsWith('</pre>'),
+});
+checks.push({
+  name: `纯文本默认视图：${logLines.length} 行全部保留`,
+  ok: plainHtml.includes(`${logLines[0]}\n${logLines[1]}`),
+  detail: '换行被合并，纯文本不再是原文结构',
+});
+const markdownOfLog = renderMarkdown(logSource);
+checks.push({
+  name: '回归：普通 Markdown 模式仍按 CommonMark 折叠段内换行（不产生 <br>）',
+  ok: !markdownOfLog.includes('<br>'),
+});
+const hardBreakHtml = renderMarkdown(logSource, 'plainText');
+checks.push({
+  name: '回归：纯文本切到 Markdown 时单换行渲染为 <br>',
+  ok: (hardBreakHtml.split('<br>').length - 1) === logLines.length - 1,
+  detail: `期望 ${logLines.length - 1} 个 <br>`,
+});
+const xssLogHtml = renderPlainText('<script>alert(1)</script> & "x"');
+checks.push({
+  name: '纯文本视图做 HTML 转义',
+  ok: xssLogHtml.includes('&lt;script&gt;') && !xssLogHtml.includes('<script>'),
 });
 
 // 输出结果
