@@ -266,7 +266,9 @@ export function mountPreview(detected: DetectedSource, initial: MdvSettings): Pr
       // 图表配色跟随主题，仅重渲染 mermaid，避免整页重排
       void renderMermaidBlocks(content, resolvedTheme, { force: true });
     }
-    if (previous.plainTextMarkdown !== settings.plainTextMarkdown) {
+    // 只有纯文本页面才有「按原文 / 按 Markdown」这条切换；其它页面收到的是别的标签页写进来的
+    // 同步设置，不能因此重排正文，更不能把用户正在看的源码视图关掉
+    if (plainTextFile && previous.plainTextMarkdown !== settings.plainTextMarkdown) {
       renderBody();
       setView('preview');
       outline.rebuild();
